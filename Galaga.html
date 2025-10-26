@@ -1,0 +1,581 @@
+<!DOCTYPE html>
+<html lang="es">
+
+<head>
+    <meta charset="UTF-8">
+    <title>Mini Galaga</title>
+    <style>
+        body {
+            background: #000;
+            margin: 0;
+            overflow: hidden;
+            font-family: Arial, sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 100vh;
+        }
+
+        canvas {
+            display: block;
+            margin: 0 auto;
+            background: #111;
+            border: 2px solid #333;
+        }
+
+        .instructions {
+            color: white;
+            text-align: center;
+            margin-top: 10px;
+            font-size: 14px;
+        }
+
+        #startBtn,
+        #restartBtn {
+            margin: 20px auto;
+            padding: 10px 20px;
+            font-size: 18px;
+            border-radius: 10px;
+            cursor: pointer;
+            transition: 0.3s;
+        }
+
+        #startBtn {
+            background-color: #222;
+            border: 2px solid #0f0;
+            color: #0f0;
+        }
+
+        #startBtn:hover {
+            background-color: #0f0;
+            color: #000;
+        }
+
+        #restartBtn {
+            background-color: #222;
+            border: 2px solid #f00;
+            color: #f00;
+        }
+
+        #restartBtn:hover {
+            background-color: #f00;
+            color: #000;
+        }
+
+        #startScreen {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.8);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            z-index: 10;
+        }
+
+        #gameOverScreen {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.8);
+            display: none;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            z-index: 10;
+        }
+
+        #gameTitle {
+            color: #0f0;
+            font-size: 48px;
+            margin-bottom: 20px;
+            text-shadow: 0 0 10px #0f0;
+        }
+
+        #gameOverTitle {
+            color: #f00;
+            font-size: 48px;
+            margin-bottom: 20px;
+            text-shadow: 0 0 10px #f00;
+        }
+
+        #finalScore {
+            color: white;
+            font-size: 24px;
+            margin-bottom: 10px;
+        }
+
+        #finalLevel {
+            color: white;
+            font-size: 24px;
+            margin-bottom: 20px;
+        }
+    </style>
+</head>
+
+<body>
+    <div id="startScreen">
+        <h1 id="gameTitle">MINI GALAGA</h1>
+        <button id="startBtn">Iniciar Juego</button>
+    </div>
+
+    <div id="gameOverScreen">
+        <h1 id="gameOverTitle">GAME OVER</h1>
+        <p id="finalScore">Puntaje final: 0</p>
+        <p id="finalLevel">Nivel alcanzado: 0</p>
+        <button id="restartBtn">Reiniciar Juego</button>
+    </div>
+
+    <canvas id="game" width="480" height="640"></canvas>
+    <div class="instructions">
+        Usa las flechas ← → ↑ ↓ para moverte y ESPACIO para disparar
+    </div>
+
+    <script>
+        // Obtener elementos del DOM
+        const canvas = document.getElementById('game');
+        const ctx = canvas.getContext('2d');
+        const startBtn = document.getElementById('startBtn');
+        const restartBtn = document.getElementById('restartBtn');
+        const startScreen = document.getElementById('startScreen');
+        const gameOverScreen = document.getElementById('gameOverScreen');
+        const finalScore = document.getElementById('finalScore');
+        const finalLevel = document.getElementById('finalLevel');
+
+        // Variables globales del juego
+        const player = { x: 0, y: 0, w: 40, h: 40, speed: 5, bullets: [] };
+        const enemies = [];
+        const enemyBullets = [];
+        const keys = {};
+
+        // Variables de estado del juego
+        let score, lives, level;
+        let gameOver, powerUp, powerUpActive, powerUpTimer;
+        let enemySpeed, bulletSpeed, enemyBulletSpeed;
+        let levelChangeTimer = 0;
+        let lastTime;
+        let pauseBetweenLevels = false;
+        let gameStarted = false;
+        let waveCount = 0;
+        let waveTimer = 0;
+        let currentWave = [];
+        let waveActive = false;
+        let waveSpacing = 60;
+
+        // Función para dibujar la nave del jugador
+        function drawPlayer(x, y, width, height) {
+            const color = powerUpActive ? '#0ff' : '#0f0';
+
+            // Cuerpo principal de la nave - forma triangular
+            ctx.fillStyle = color;
+            ctx.beginPath();
+            ctx.moveTo(x + width / 2, y); // Punta superior
+            ctx.lineTo(x + width, y + height); // Esquina inferior derecha
+            ctx.lineTo(x, y + height); // Esquina inferior izquierda
+            ctx.closePath();
+            ctx.fill();
+
+            // Detalles en el centro
+            ctx.fillStyle = '#fff';
+            ctx.beginPath();
+            ctx.moveTo(x + width / 2, y + height / 3);
+            ctx.lineTo(x + width / 2 + width / 6, y + height * 2 / 3);
+            ctx.lineTo(x + width / 2 - width / 6, y + height * 2 / 3);
+            ctx.closePath();
+            ctx.fill();
+
+            // Propulsores laterales
+            ctx.fillStyle = '#ff0';
+            ctx.fillRect(x + width / 4, y + height, width / 6, height / 4);
+            ctx.fillRect(x + width - width / 4 - width / 6, y + height, width / 6, height / 4);
+        }
+
+        // Función para dibujar enemigos
+        function drawEnemy(x, y, width, height) {
+            // Cuerpo principal - forma triangular invertida
+            ctx.fillStyle = '#f00';
+            ctx.beginPath();
+            ctx.moveTo(x + width / 2, y + height); // Punta inferior
+            ctx.lineTo(x, y); // Esquina superior izquierda
+            ctx.lineTo(x + width, y); // Esquina superior derecha
+            ctx.closePath();
+            ctx.fill();
+
+            // Semicírculos en los lados
+            ctx.fillStyle = '#900';
+            ctx.beginPath();
+            ctx.arc(x + width / 4, y + height / 2, width / 6, Math.PI, 0, false);
+            ctx.fill();
+
+            ctx.beginPath();
+            ctx.arc(x + width - width / 4, y + height / 2, width / 6, Math.PI, 0, false);
+            ctx.fill();
+
+            // Detalles en el centro
+            ctx.fillStyle = '#fff';
+            ctx.beginPath();
+            ctx.moveTo(x + width / 2, y + height * 2 / 3);
+            ctx.lineTo(x + width / 2 + width / 8, y + height / 3);
+            ctx.lineTo(x + width / 2 - width / 8, y + height / 3);
+            ctx.closePath();
+            ctx.fill();
+        }
+
+        // Función para dibujar balas del jugador
+        function drawBullet(x, y, width, height) {
+            ctx.fillStyle = '#ff0';
+            ctx.beginPath();
+            ctx.moveTo(x, y);
+            ctx.lineTo(x + width, y);
+            ctx.lineTo(x + width / 2, y + height);
+            ctx.closePath();
+            ctx.fill();
+        }
+
+        // Función para dibujar balas enemigas
+        function drawEnemyBullet(x, y, width, height) {
+            ctx.fillStyle = '#0ff';
+            ctx.beginPath();
+            ctx.arc(x + width / 2, y + height / 2, width / 2, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Detalle interior
+            ctx.fillStyle = '#fff';
+            ctx.beginPath();
+            ctx.arc(x + width / 2, y + height / 2, width / 4, 0, Math.PI * 2);
+            ctx.fill();
+        }
+
+        // Crear oleada de enemigos
+        function createWave() {
+            waveActive = true;
+            waveCount++;
+            currentWave = [];
+            const rows = 2 + Math.min(level - 1, 3);
+            const cols = 6;
+
+            // Crear enemigos en formación
+            for (let r = 0; r < rows; r++) {
+                for (let c = 0; c < cols; c++) {
+                    currentWave.push({
+                        x: 60 + c * 60,
+                        y: -40 - r * 50,
+                        w: 40,
+                        h: 40,
+                        alive: true,
+                        row: r,
+                        col: c
+                    });
+                }
+            }
+
+            waveTimer = 0;
+        }
+
+        // Reiniciar juego
+        function restartGame() {
+            // Reiniciar posición del jugador
+            player.x = canvas.width / 2 - 20;
+            player.y = canvas.height - 100;
+            player.bullets = [];
+
+            // Limpiar arrays de juego
+            enemyBullets.length = 0;
+            enemies.length = 0;
+
+            // Reiniciar variables de estado
+            score = 0;
+            lives = 3;
+            level = 1;
+            enemySpeed = 0.5;
+            bulletSpeed = 3;
+            enemyBulletSpeed = 1;
+            powerUp = null;
+            powerUpActive = false;
+            powerUpTimer = 0;
+            gameOver = false;
+            levelChangeTimer = 0;
+            waveCount = 0;
+            waveTimer = 0;
+            currentWave = [];
+            waveActive = false;
+
+            // Crear primera oleada
+            createWave();
+            gameOverScreen.style.display = 'none';
+            lastTime = performance.now();
+            requestAnimationFrame(gameLoop);
+        }
+
+        // Event listeners para teclado y botones
+        document.addEventListener('keydown', e => keys[e.code] = true);
+        document.addEventListener('keyup', e => keys[e.code] = false);
+        startBtn.addEventListener('click', startGame);
+        restartBtn.addEventListener('click', restartGame);
+
+        // Iniciar juego
+        function startGame() {
+            startScreen.style.display = 'none';
+            gameStarted = true;
+            restartGame();
+        }
+
+        // Sistema de disparo
+        let canShoot = true;
+        function shoot() {
+            if (canShoot && !gameOver && gameStarted) {
+                // Disparo doble con power-up activo
+                if (powerUpActive) {
+                    player.bullets.push({ x: player.x + 6, y: player.y, w: 4, h: 10 });
+                    player.bullets.push({ x: player.x + player.w - 10, y: player.y, w: 4, h: 10 });
+                } else {
+                    player.bullets.push({ x: player.x + player.w / 2 - 2, y: player.y, w: 4, h: 10 });
+                }
+                canShoot = false;
+                setTimeout(() => canShoot = true, 200);
+            }
+        }
+
+        // Dibujar interfaz de usuario (HUD)
+        function drawHUD() {
+            ctx.fillStyle = 'white';
+            ctx.font = '18px Arial';
+            ctx.textAlign = 'left';
+            ctx.fillText('Puntaje: ' + score, 20, 30);
+            ctx.fillText('Vidas: ' + lives, canvas.width - 120, 30);
+            ctx.fillText('Nivel: ' + level, canvas.width / 2 - 40, 30);
+
+            // Mostrar temporizador de power-up
+            if (powerUpActive) {
+                ctx.fillStyle = 'gold';
+                ctx.fillText('POWER UP: ' + Math.ceil(powerUpTimer / 60), 20, 60);
+            }
+
+            // Notificación de cambio de nivel
+            if (levelChangeTimer > 0) {
+                ctx.fillStyle = 'yellow';
+                ctx.font = '40px Arial';
+                ctx.textAlign = 'center';
+                ctx.fillText('Nivel ' + level, canvas.width / 2, canvas.height / 2);
+            }
+        }
+
+        // Mostrar pantalla de Game Over
+        function drawGameOver() {
+            finalScore.textContent = 'Puntaje final: ' + score;
+            finalLevel.textContent = 'Nivel alcanzado: ' + level;
+            gameOverScreen.style.display = 'flex';
+        }
+
+        // Avanzar al siguiente nivel
+        function nextLevel() {
+            pauseBetweenLevels = true;
+            level++;
+            levelChangeTimer = 150;
+            setTimeout(() => {
+                // Aumentar dificultad
+                enemySpeed += 0.3;
+                enemyBulletSpeed += 0.3;
+                bulletSpeed += 0.2;
+                createWave();
+                pauseBetweenLevels = false;
+            }, 2500);
+        }
+
+        // Bucle principal del juego
+        function gameLoop() {
+            const now = performance.now();
+            const delta = (now - lastTime) / 16.67;
+            lastTime = now;
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            // Verificar si el juego terminó
+            if (gameOver) {
+                drawGameOver();
+                return;
+            }
+
+            if (!gameStarted) {
+                requestAnimationFrame(gameLoop);
+                return;
+            }
+
+            // Avanzar al siguiente nivel si no hay enemigos
+            if (enemies.length === 0 && !waveActive && !pauseBetweenLevels) {
+                nextLevel();
+            }
+
+            // Temporizador de cambio de nivel
+            if (levelChangeTimer > 0) {
+                levelChangeTimer--;
+            }
+
+            // Generar power-up aleatorio
+            if (!powerUp && Math.random() < 0.002) {
+                powerUp = {
+                    x: Math.random() * (canvas.width - 30),
+                    y: -30,
+                    w: 30,
+                    h: 30,
+                    speed: 0.5,
+                    timer: 0
+                };
+            }
+
+            // Actualizar power-up
+            if (powerUp) {
+                powerUp.y += powerUp.speed;
+                powerUp.timer++;
+
+                // Dibujar power-up
+                ctx.fillStyle = 'gold';
+                ctx.beginPath();
+                ctx.arc(powerUp.x + 15, powerUp.y + 15, 15, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.fillStyle = 'black';
+                ctx.font = '16px Arial';
+                ctx.fillText('P', powerUp.x + 9, powerUp.y + 22);
+
+                // Colisión con jugador
+                if (
+                    powerUp.x < player.x + player.w &&
+                    powerUp.x + powerUp.w > player.x &&
+                    powerUp.y < player.y + player.h &&
+                    powerUp.y + powerUp.h > player.y
+                ) {
+                    powerUpActive = true;
+                    powerUpTimer = 300;
+                    powerUp = null;
+                }
+
+                // Eliminar power-up si sale de pantalla o expira
+                if (powerUp && (powerUp.y > canvas.height || powerUp.timer > 1200)) {
+                    powerUp = null;
+                }
+            }
+
+            // Actualizar temporizador de power-up
+            if (powerUpActive) {
+                powerUpTimer--;
+                if (powerUpTimer <= 0) powerUpActive = false;
+            }
+
+            // Manejar oleadas de enemigos
+            if (waveActive) {
+                waveTimer++;
+
+                // Activar enemigos con retraso según su fila
+                for (let i = 0; i < currentWave.length; i++) {
+                    const enemy = currentWave[i];
+                    if (waveTimer > enemy.row * waveSpacing && !enemies.includes(enemy)) {
+                        enemies.push(enemy);
+                    }
+                }
+
+                // Finalizar oleada cuando todos los enemigos están activos
+                if (enemies.length === currentWave.length) {
+                    waveActive = false;
+                }
+            }
+
+            // Movimiento del jugador
+            if (keys['ArrowLeft'] && player.x > 0) player.x -= player.speed * delta;
+            if (keys['ArrowRight'] && player.x < canvas.width - player.w) player.x += player.speed * delta;
+            if (keys['ArrowUp'] && player.y > 0) player.y -= player.speed * delta;
+            if (keys['ArrowDown'] && player.y < canvas.height - player.h) player.y += player.speed * delta;
+            if (keys['Space']) shoot();
+
+            // Dibujar jugador
+            drawPlayer(player.x, player.y, player.w, player.h);
+
+            // Actualizar balas del jugador
+            for (let i = player.bullets.length - 1; i >= 0; i--) {
+                const b = player.bullets[i];
+                b.y -= bulletSpeed * delta;
+                drawBullet(b.x, b.y, b.w, b.h);
+                // Eliminar balas que salen de pantalla
+                if (b.y < 0) player.bullets.splice(i, 1);
+            }
+
+            // Actualizar enemigos
+            for (let i = enemies.length - 1; i >= 0; i--) {
+                const e = enemies[i];
+                if (e.alive) {
+                    drawEnemy(e.x, e.y, e.w, e.h);
+                    e.y += enemySpeed * delta;
+
+                    // Disparo aleatorio de enemigos
+                    if (e.y > 0 && Math.random() < 0.001 + (level * 0.0002)) {
+                        enemyBullets.push({ x: e.x + e.w / 2 - 2, y: e.y + e.h, w: 4, h: 10 });
+                    }
+
+                    // Verificar si enemigo llegó al fondo
+                    if (e.y + e.h >= canvas.height) {
+                        enemies.splice(i, 1);
+                        lives--;
+                        if (lives <= 0) gameOver = true;
+                    }
+                } else {
+                    // Eliminar enemigo muerto
+                    enemies.splice(i, 1);
+                }
+            }
+
+            // Actualizar balas enemigas
+            for (let i = enemyBullets.length - 1; i >= 0; i--) {
+                const b = enemyBullets[i];
+                b.y += enemyBulletSpeed * delta;
+                drawEnemyBullet(b.x, b.y, b.w, b.h);
+
+                // Colisión con jugador
+                if (
+                    b.x < player.x + player.w &&
+                    b.x + b.w > player.x &&
+                    b.y < player.y + player.h &&
+                    b.y + b.h > player.y
+                ) {
+                    enemyBullets.splice(i, 1);
+                    lives--;
+                    if (lives <= 0) gameOver = true;
+                } else if (b.y > canvas.height) {
+                    // Eliminar bala que sale de pantalla
+                    enemyBullets.splice(i, 1);
+                }
+            }
+
+            // Detectar colisiones bala-enemigo
+            for (let bi = player.bullets.length - 1; bi >= 0; bi--) {
+                const b = player.bullets[bi];
+                for (let i = 0; i < enemies.length; i++) {
+                    const e = enemies[i];
+                    if (e.alive &&
+                        b.x < e.x + e.w &&
+                        b.x + b.w > e.x &&
+                        b.y < e.y + e.h &&
+                        b.y + b.h > e.y) {
+                        // Eliminar enemigo y bala
+                        e.alive = false;
+                        player.bullets.splice(bi, 1);
+                        score += 100;
+                        break;
+                    }
+                }
+            }
+
+            // Dibujar interfaz y continuar bucle
+            drawHUD();
+            requestAnimationFrame(gameLoop);
+        }
+
+        // Inicialización
+        gameOverScreen.style.display = 'none';
+    </script>
+</body>
+
+</html>

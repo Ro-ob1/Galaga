@@ -429,17 +429,17 @@
         // Función para dibujar balas enemigas con efectos
         function drawEnemyBullet(x, y, width, height) {
             ctx.shadowBlur = 10;
-            ctx.shadowColor = '#00ffff';
+            ctx.shadowColor = '#ED282B';
 
-            ctx.fillStyle = '#00ffff';
+            ctx.fillStyle = '#ED282B';
             ctx.beginPath();
-            ctx.arc(x + width / 2, y + height / 2, width / 2, 0, Math.PI * 2);
+            ctx.arc(x + width / 2, y + height / 2, width, 0, Math.PI * 2);
             ctx.fill();
 
             // Detalle interior
             ctx.fillStyle = '#fff';
             ctx.beginPath();
-            ctx.arc(x + width / 2, y + height / 2, width / 4, 0, Math.PI * 2);
+            ctx.arc(x + width / 2, y + height / 2, width / 2, 0, Math.PI * 2);
             ctx.fill();
 
             ctx.shadowBlur = 0;
